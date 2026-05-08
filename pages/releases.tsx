@@ -20,6 +20,7 @@ import {
   AlertDialogFooter,
   Flex,
   Tooltip,
+  Progress,
 } from '@chakra-ui/react';
 import moment from 'moment';
 import { useEffect, useRef, useState } from 'react';
@@ -36,6 +37,8 @@ interface Release {
   size: number;
   commitHash: string | null;
   commitMessage: string | null;
+  rolloutPercentage?: number;
+  isActiveForRuntime: boolean;
 }
 
 export default function ReleasesPage() {
@@ -93,6 +96,7 @@ export default function ReleasesPage() {
                     <Th>Runtime Version</Th>
                     <Th>Commit Hash</Th>
                     <Th>Commit Message</Th>
+                    <Th>Rollout</Th>
                     <Th>Timestamp (UTC)</Th>
                     <Th>File Size</Th>
                     <Th>Actions</Th>
@@ -121,14 +125,25 @@ export default function ReleasesPage() {
                             </Text>
                           </Tooltip>
                         </Td>
+                        <Td minW="9rem">
+                          <Text fontSize="sm" mb={1}>
+                            {formatRolloutPercentage(release.rolloutPercentage)}
+                          </Text>
+                          <Progress
+                            value={rolloutProgressValue(release.rolloutPercentage)}
+                            colorScheme="green"
+                            size="sm"
+                            borderRadius="sm"
+                          />
+                        </Td>
                         <Td className="min-w-[14rem]">
                           {moment(release.timestamp).utc().format('MMM, Do  HH:mm')}
                         </Td>
                         <Td>{formatFileSize(release.size)}</Td>
                         <Td justifyItems="center">
-                          {index === 0 ? (
+                          {release.isActiveForRuntime ? (
                             <Tag size="lg" colorScheme="green">
-                              Active Release
+                              Active for Runtime
                             </Tag>
                           ) : (
                             <Button
@@ -227,4 +242,20 @@ function formatFileSize(bytes: number): string {
   const sizes = ['Bytes', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function formatRolloutPercentage(rolloutPercentage: number | undefined): string {
+  if (rolloutPercentage === undefined) {
+    return '100%';
+  }
+
+  return `${rolloutPercentage}%`;
+}
+
+function rolloutProgressValue(rolloutPercentage: number | undefined): number {
+  if (rolloutPercentage === undefined) {
+    return 100;
+  }
+
+  return rolloutPercentage;
 }

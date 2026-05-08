@@ -37,10 +37,32 @@ export class SupabaseDatabase implements DatabaseInterface {
         commitHash: data.commit_hash,
         commitMessage: data.commit_message,
         updateId: data.update_id,
+        rolloutPercentage: data.rollout_percentage,
       };
     }
 
     return null;
+  }
+
+  async listReleaseRecordsForRuntimeVersion(runtimeVersion: string): Promise<Release[]> {
+    const { data, error } = await this.supabase
+      .from(Tables.RELEASES)
+      .select()
+      .eq('runtime_version', runtimeVersion)
+      .order('timestamp', { ascending: false });
+
+    if (error) throw new Error(error.message);
+
+    return data.map((release) => ({
+      id: release.id,
+      runtimeVersion: release.runtime_version,
+      path: release.path,
+      timestamp: release.timestamp,
+      commitHash: release.commit_hash,
+      commitMessage: release.commit_message,
+      updateId: release.update_id,
+      rolloutPercentage: release.rollout_percentage,
+    }));
   }
 
   async getReleaseByPath(path: string): Promise<Release | null> {
@@ -52,7 +74,18 @@ export class SupabaseDatabase implements DatabaseInterface {
 
     if (error) throw new Error(error.message);
 
-    return data || null;
+    if (!data) return null;
+
+    return {
+      id: data.id,
+      path: data.path,
+      runtimeVersion: data.runtime_version,
+      timestamp: data.timestamp,
+      commitHash: data.commit_hash,
+      commitMessage: data.commit_message,
+      updateId: data.update_id,
+      rolloutPercentage: data.rollout_percentage,
+    };
   }
 
   async getReleaseTrackingMetricsForAllReleases(): Promise<TrackingMetrics[]> {
@@ -129,6 +162,8 @@ export class SupabaseDatabase implements DatabaseInterface {
         commit_hash: release.commitHash,
         commit_message: release.commitMessage,
         update_id: release.updateId,
+        rollout_percentage:
+          release.rolloutPercentage === undefined ? 100 : release.rolloutPercentage,
       })
       .select()
       .single();
@@ -153,6 +188,8 @@ export class SupabaseDatabase implements DatabaseInterface {
       timestamp: data.timestamp,
       commitHash: data.commit_hash,
       commitMessage: data.commit_message,
+      updateId: data.update_id,
+      rolloutPercentage: data.rollout_percentage,
     };
   }
 
@@ -171,6 +208,8 @@ export class SupabaseDatabase implements DatabaseInterface {
       size: release.size,
       commitHash: release.commit_hash,
       commitMessage: release.commit_message,
+      updateId: release.update_id,
+      rolloutPercentage: release.rollout_percentage,
     }));
   }
 }

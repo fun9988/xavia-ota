@@ -41,6 +41,7 @@ export default async function rollbackHandler(req: NextApiRequest, res: NextApiR
       timestamp: moment().utc().toString(),
       commitHash,
       commitMessage,
+      rolloutPercentage: 100,
     });
 
     res.status(200).json({ success: true, newPath });

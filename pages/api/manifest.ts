@@ -10,6 +10,7 @@ import { UpdateHelper, NoUpdateAvailableError } from '../../apiUtils/helpers/Upd
 import { ZipHelper } from '../../apiUtils/helpers/ZipHelper';
 import { getLogger } from '../../apiUtils/logger';
 import { DatabaseFactory } from '../../apiUtils/database/DatabaseFactory';
+import { Release } from '../../apiUtils/database/DatabaseInterface';
 import moment from 'moment';
 
 const logger = getLogger('manifest');
@@ -58,8 +59,7 @@ export default async function manifestEndpoint(req: NextApiRequest, res: NextApi
     return;
   }
 
-  const database = DatabaseFactory.getDatabase();
-  const releaseRecord = await database.getLatestReleaseRecordForRuntimeVersion(runtimeVersion);
+  const releaseRecord = await selectReleaseForRequest(runtimeVersion, req);
 
   if (releaseRecord) {
     const updateId = releaseRecord.updateId;
@@ -76,9 +76,13 @@ export default async function manifestEndpoint(req: NextApiRequest, res: NextApi
 
   let updateBundlePath: string;
   try {
-    updateBundlePath = await UpdateHelper.getLatestUpdateBundlePathForRuntimeVersionAsync(
-      runtimeVersion
-    );
+    if (releaseRecord) {
+      updateBundlePath = releaseRecord.path.replace(/\.zip$/, '');
+    } else {
+      updateBundlePath = await UpdateHelper.getLatestUpdateBundlePathForRuntimeVersionAsync(
+        runtimeVersion
+      );
+    }
   } catch (error: any) {
     if (error instanceof NoUpdateAvailableError) {
       logger.info('No update available for runtime version', { runtimeVersion });
@@ -124,6 +128,85 @@ export default async function manifestEndpoint(req: NextApiRequest, res: NextApi
     res.statusCode = 404;
     res.json({ error });
   }
+}
+
+async function selectReleaseForRequest(
+  runtimeVersion: string,
+  req: NextApiRequest
+): Promise<Release | null> {
+  const database = DatabaseFactory.getDatabase();
+  if (!database.listReleaseRecordsForRuntimeVersion) {
+    return database.getLatestReleaseRecordForRuntimeVersion(runtimeVersion);
+  }
+
+  const releases = await database.listReleaseRecordsForRuntimeVersion(runtimeVersion);
+  for (const release of releases) {
+    if (isReleaseEligibleForClient(release, req)) {
+      return release;
+    }
+  }
+
+  return null;
+}
+
+function isReleaseEligibleForClient(release: Release, req: NextApiRequest): boolean {
+  const rolloutPercentage = normalizedRolloutPercentage(release);
+  if (rolloutPercentage === 100) {
+    return true;
+  }
+
+  if (rolloutPercentage === 0) {
+    return false;
+  }
+
+  const rolloutId = getRolloutId(req);
+  const bucket = getRolloutBucket(rolloutId, release.runtimeVersion);
+  return bucket < rolloutPercentage;
+}
+
+function normalizedRolloutPercentage(release: Release): number {
+  if (release.rolloutPercentage === undefined) {
+    return 100;
+  }
+
+  return release.rolloutPercentage;
+}
+
+function getRolloutId(req: NextApiRequest): string {
+  const explicitRolloutId = req.headers['xavia-rollout-id'];
+  if (typeof explicitRolloutId === 'string' && explicitRolloutId.length > 0) {
+    return explicitRolloutId;
+  }
+
+  const currentUpdateId = req.headers['expo-current-update-id'];
+  if (typeof currentUpdateId === 'string' && currentUpdateId.length > 0) {
+    return currentUpdateId;
+  }
+
+  const embeddedUpdateId = req.headers['expo-embedded-update-id'];
+  if (typeof embeddedUpdateId === 'string' && embeddedUpdateId.length > 0) {
+    return embeddedUpdateId;
+  }
+
+  const forwardedFor = req.headers['x-forwarded-for'];
+  if (typeof forwardedFor === 'string' && forwardedFor.length > 0) {
+    return forwardedFor;
+  }
+
+  if (req.socket.remoteAddress) {
+    return req.socket.remoteAddress;
+  }
+
+  throw new Error('Unable to determine rollout id for partial rollout request');
+}
+
+function getRolloutBucket(rolloutId: string, runtimeVersion: string): number {
+  const hash = HashHelper.createHash(
+    Buffer.from(`${runtimeVersion}:${rolloutId}`),
+    'sha256',
+    'hex'
+  );
+  return parseInt(hash.slice(0, 8), 16) % 100;
 }
 
 enum UpdateType {

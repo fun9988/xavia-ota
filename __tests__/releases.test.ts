@@ -24,9 +24,14 @@ describe('Releases API', () => {
       listDirectories: jest.fn().mockResolvedValue(['1.0.0']),
       listFiles: jest.fn().mockResolvedValue([
         {
-          name: 'update.zip',
-          created_at: '2024-03-20T00:00:00Z',
+          name: '20240321000000.zip',
+          created_at: '2024-03-21T00:00:00Z',
           metadata: { size: 1000 },
+        },
+        {
+          name: '20240320000000.zip',
+          created_at: '2024-03-20T00:00:00Z',
+          metadata: { size: 900 },
         },
       ]),
     };
@@ -34,8 +39,18 @@ describe('Releases API', () => {
     const mockDatabase = {
       listReleases: jest.fn().mockResolvedValue([
         {
-          path: 'updates/1.0.0/update.zip',
+          path: 'updates/1.0.0/20240321000000.zip',
+          runtimeVersion: '1.0.0',
           commitHash: 'abc123',
+          commitMessage: 'latest runtime 1',
+          rolloutPercentage: 100,
+        },
+        {
+          path: 'updates/1.0.0/20240320000000.zip',
+          runtimeVersion: '1.0.0',
+          commitHash: 'def456',
+          commitMessage: 'previous runtime 1',
+          rolloutPercentage: 50,
         },
       ]),
     };
@@ -47,10 +62,23 @@ describe('Releases API', () => {
     await releasesHandler(req, res);
 
     expect(res._getStatusCode()).toBe(200);
-    expect(JSON.parse(res._getData())).toMatchSnapshot();
+    const data = JSON.parse(res._getData());
+    expect(data.releases).toEqual([
+      expect.objectContaining({
+        path: 'updates/1.0.0/20240321000000.zip',
+        isActiveForRuntime: true,
+        rolloutPercentage: 100,
+      }),
+      expect.objectContaining({
+        path: 'updates/1.0.0/20240320000000.zip',
+        isActiveForRuntime: false,
+        rolloutPercentage: 50,
+      }),
+    ]);
   });
 
   it('should handle errors gracefully', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const mockStorage = {
       listDirectories: jest.fn().mockRejectedValue(new Error('Storage error')),
     };
@@ -62,5 +90,7 @@ describe('Releases API', () => {
 
     expect(res._getStatusCode()).toBe(500);
     expect(JSON.parse(res._getData())).toMatchSnapshot();
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to fetch releases:', expect.any(Error));
+    consoleErrorSpy.mockRestore();
   });
 });

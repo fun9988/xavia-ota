@@ -17,7 +17,7 @@ export class PostgresDatabase implements DatabaseInterface {
   }
   async getLatestReleaseRecordForRuntimeVersion(runtimeVersion: string): Promise<Release | null> {
     const query = `
-      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash"
+      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage", update_id as "updateId", rollout_percentage as "rolloutPercentage"
       FROM ${Tables.RELEASES} WHERE runtime_version = $1
       ORDER BY timestamp DESC
       LIMIT 1
@@ -26,9 +26,21 @@ export class PostgresDatabase implements DatabaseInterface {
     const { rows } = await this.pool.query(query, [runtimeVersion]);
     return rows[0] || null;
   }
+
+  async listReleaseRecordsForRuntimeVersion(runtimeVersion: string): Promise<Release[]> {
+    const query = `
+      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage", update_id as "updateId", rollout_percentage as "rolloutPercentage"
+      FROM ${Tables.RELEASES} WHERE runtime_version = $1
+      ORDER BY timestamp DESC
+    `;
+
+    const { rows } = await this.pool.query(query, [runtimeVersion]);
+    return rows;
+  }
+
   async getReleaseByPath(path: string): Promise<Release | null> {
     const query = `
-      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash"
+      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage", update_id as "updateId", rollout_percentage as "rolloutPercentage"
       FROM ${Tables.RELEASES} WHERE path = $1
     `;
     const { rows } = await this.pool.query(query, [path]);
@@ -75,11 +87,13 @@ export class PostgresDatabase implements DatabaseInterface {
 
   async createRelease(release: Omit<Release, 'id'>): Promise<Release> {
     const query = `
-      INSERT INTO ${Tables.RELEASES} (runtime_version, path, timestamp, commit_hash, commit_message, update_id)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      RETURNING id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", update_id as "updateId"
+      INSERT INTO ${Tables.RELEASES} (runtime_version, path, timestamp, commit_hash, commit_message, update_id, rollout_percentage)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      RETURNING id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage", update_id as "updateId", rollout_percentage as "rolloutPercentage"
     `;
 
+    const rolloutPercentage =
+      release.rolloutPercentage === undefined ? 100 : release.rolloutPercentage;
     const values = [
       release.runtimeVersion,
       release.path,
@@ -87,6 +101,7 @@ export class PostgresDatabase implements DatabaseInterface {
       release.commitHash,
       release.commitMessage,
       release.updateId,
+      rolloutPercentage,
     ];
     const { rows } = await this.pool.query(query, values);
     return rows[0];
@@ -94,7 +109,7 @@ export class PostgresDatabase implements DatabaseInterface {
 
   async getRelease(id: string): Promise<Release | null> {
     const query = `
-      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash"
+      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage", update_id as "updateId", rollout_percentage as "rolloutPercentage"
       FROM ${Tables.RELEASES} WHERE id = $1
     `;
 
@@ -104,7 +119,7 @@ export class PostgresDatabase implements DatabaseInterface {
 
   async listReleases(): Promise<Release[]> {
     const query = `
-      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage"
+      SELECT id, runtime_version as "runtimeVersion", path, timestamp, commit_hash as "commitHash", commit_message as "commitMessage", update_id as "updateId", rollout_percentage as "rolloutPercentage"
       FROM ${Tables.RELEASES}
       ORDER BY timestamp DESC
     `;

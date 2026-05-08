@@ -55,7 +55,17 @@ describe('Rollback API', () => {
     await rollbackHandler(req, res);
     expect(res._getStatusCode()).toBe(200);
     expect(res._getData()).toMatchSnapshot();
-    expect(mockStorage.copyFile).toHaveBeenCalled();
-    expect(mockDatabase.createRelease).toHaveBeenCalled();
+    expect(mockStorage.copyFile).toHaveBeenCalledWith(
+      'updates/1.0.0/old.zip',
+      'updates/1.0.0/20200513123337.zip'
+    );
+    expect(mockDatabase.createRelease).toHaveBeenCalledWith({
+      path: 'updates/1.0.0/20200513123337.zip',
+      runtimeVersion: '1.0.0',
+      timestamp: expect.any(String),
+      commitHash: 'abc123',
+      commitMessage: undefined,
+      rolloutPercentage: 100,
+    });
   });
 });

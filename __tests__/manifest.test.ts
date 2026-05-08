@@ -350,4 +350,92 @@ describe('Manifest API', () => {
     expect(res._getStatusCode()).toBe(200);
     expect(UpdateHelper.createNoUpdateAvailableDirectiveAsync).toHaveBeenCalled();
   });
+
+  it('should serve the previous runtime release when the latest rollout excludes this client', async () => {
+    const latestRelease: Release = {
+      id: 'latest-release-id',
+      runtimeVersion: '1.0.0',
+      path: 'updates/1.0.0/latest.zip',
+      timestamp: '2024-03-21T00:00:00Z',
+      commitHash: 'latest',
+      commitMessage: 'Latest rollout',
+      updateId: 'latest-update-id',
+      rolloutPercentage: 0,
+    };
+    const previousRelease: Release = {
+      id: 'previous-release-id',
+      runtimeVersion: '1.0.0',
+      path: 'updates/1.0.0/previous.zip',
+      timestamp: '2024-03-20T00:00:00Z',
+      commitHash: 'previous',
+      commitMessage: 'Previous release',
+      updateId: 'previous-update-id',
+      rolloutPercentage: 100,
+    };
+
+    const mockDatabase = {
+      getLatestReleaseRecordForRuntimeVersion: jest.fn().mockResolvedValue(latestRelease),
+      listReleaseRecordsForRuntimeVersion: jest
+        .fn()
+        .mockResolvedValue([latestRelease, previousRelease]),
+      getReleaseByPath: jest.fn().mockResolvedValue(previousRelease),
+      createTracking: jest.fn().mockResolvedValue(undefined),
+    } as unknown as DatabaseInterface;
+
+    (DatabaseFactory.getDatabase as jest.Mock).mockReturnValue(mockDatabase);
+    (UpdateHelper.getMetadataAsync as jest.Mock).mockResolvedValue({
+      metadataJson: {
+        fileMetadata: {
+          ios: {
+            assets: [],
+            bundle: 'bundle.js',
+          },
+        },
+      },
+      createdAt: '2024-03-20T00:00:00Z',
+      id: 'previous-id',
+    });
+    (UpdateHelper.getAssetMetadataAsync as jest.Mock).mockResolvedValue({
+      hash: 'hash',
+      key: 'key',
+      fileExtension: '.bundle',
+      contentType: 'application/javascript',
+      url: 'url',
+    });
+    (ConfigHelper.getExpoConfigAsync as jest.Mock).mockResolvedValue({});
+    (HashHelper.convertSHA256HashToUUID as jest.Mock).mockReturnValue('previous-update-id');
+    (ZipHelper.getZipFromStorage as jest.Mock).mockResolvedValue({
+      getEntry: jest.fn().mockReturnValue(null),
+    } as unknown as AdmZip);
+
+    const mockFormData = {
+      append: jest.fn(),
+      getBoundary: jest.fn().mockReturnValue('boundary'),
+      getBuffer: jest.fn().mockReturnValue(Buffer.from('mock-form-data')),
+    };
+    (FormData as unknown as jest.Mock).mockImplementation(() => mockFormData);
+
+    const { req, res } = createMocks({
+      method: 'GET',
+      headers: {
+        'expo-platform': 'ios',
+        'expo-runtime-version': '1.0.0',
+        'expo-protocol-version': '1',
+        'expo-current-update-id': 'current-update-id',
+        'expo-embedded-update-id': 'embedded-update-id',
+        'xavia-rollout-id': 'stable-client-id',
+      },
+    });
+
+    await manifestEndpoint(req, res);
+
+    expect(res._getStatusCode()).toBe(200);
+    expect(UpdateHelper.getMetadataAsync).toHaveBeenCalledWith({
+      updateBundlePath: 'updates/1.0.0/previous',
+      runtimeVersion: '1.0.0',
+    });
+    expect(mockDatabase.createTracking).toHaveBeenCalledWith(
+      expect.objectContaining({ releaseId: 'previous-release-id' })
+    );
+  });
 });

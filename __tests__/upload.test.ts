@@ -37,6 +37,7 @@ describe('Upload API', () => {
           runtimeVersion: ['1.0.0'],
           commitHash: ['abc123'],
           commitMessage: ['Test commit message'],
+          rolloutPercentage: ['25'],
         },
         {
           file: [{ filepath: 'test.zip' }],
@@ -90,6 +91,7 @@ describe('Upload API', () => {
       commitHash: 'abc123',
       commitMessage: 'Test commit message',
       updateId: mockUpdateId,
+      rolloutPercentage: 25,
     });
     expect(ZipHelper.getFileFromZip).toHaveBeenCalledWith(mockZipFolder, 'metadata.json');
     expect(HashHelper.createHash).toHaveBeenCalledWith(mockMetadataContent, 'sha256', 'hex');
@@ -108,5 +110,31 @@ describe('Upload API', () => {
 
     expect(res._getStatusCode()).toBe(400);
     expect(JSON.parse(res._getData())).toMatchSnapshot();
+  });
+
+  it('should reject rollout percentages outside 0 to 100', async () => {
+    const mockForm = {
+      parse: jest.fn().mockResolvedValue([
+        {
+          uploadKey: [process.env.UPLOAD_KEY],
+          runtimeVersion: ['1.0.0'],
+          commitHash: ['abc123'],
+          rolloutPercentage: ['101'],
+        },
+        {
+          file: [{ filepath: 'test.zip' }],
+        },
+      ]),
+    };
+
+    (formidable as unknown as jest.Mock).mockReturnValue(mockForm);
+
+    const { req, res } = createMocks({ method: 'POST' });
+    await uploadHandler(req, res);
+
+    expect(res._getStatusCode()).toBe(400);
+    expect(JSON.parse(res._getData())).toEqual({
+      error: 'Rollout percentage must be an integer from 0 to 100',
+    });
   });
 });

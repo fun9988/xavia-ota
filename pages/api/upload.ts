@@ -30,10 +30,17 @@ export default async function uploadHandler(req: NextApiRequest, res: NextApiRes
     const file = files.file?.[0];
     const runtimeVersion = fields.runtimeVersion?.[0];
     const commitHash = fields.commitHash?.[0];
-    const commitMessage = fields.commitMessage?.[0] || 'No message provided';
+    const commitMessage =
+      fields.commitMessage?.[0] === undefined ? 'No message provided' : fields.commitMessage[0];
+    const rolloutPercentage = parseRolloutPercentage(fields.rolloutPercentage?.[0]);
 
     if (!uploadKey || !file || !runtimeVersion || !commitHash) {
       res.status(400).json({ error: 'Missing upload key, file, runtime version or commit hash' });
+      return;
+    }
+
+    if (rolloutPercentage === null) {
+      res.status(400).json({ error: 'Rollout percentage must be an integer from 0 to 100' });
       return;
     }
 
@@ -63,6 +70,7 @@ export default async function uploadHandler(req: NextApiRequest, res: NextApiRes
       commitHash,
       commitMessage,
       updateId,
+      rolloutPercentage,
     });
 
     res.status(200).json({ success: true, path });
@@ -70,4 +78,17 @@ export default async function uploadHandler(req: NextApiRequest, res: NextApiRes
     console.error('Upload error:', error);
     res.status(500).json({ error: 'Upload failed' });
   }
+}
+
+function parseRolloutPercentage(value: string | undefined): number | null {
+  if (value === undefined || value === '') {
+    return 100;
+  }
+
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+    return null;
+  }
+
+  return parsed;
 }

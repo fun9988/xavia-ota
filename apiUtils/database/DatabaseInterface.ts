@@ -6,6 +6,7 @@ export interface Release {
   commitHash: string;
   commitMessage: string;
   updateId?: string;
+  rolloutPercentage?: number;
 }
 
 export interface Tracking {
@@ -29,4 +30,5 @@ export interface DatabaseInterface {
   getReleaseTrackingMetrics(releaseId: string): Promise<TrackingMetrics[]>;
   getReleaseTrackingMetricsForAllReleases(): Promise<TrackingMetrics[]>;
   getLatestReleaseRecordForRuntimeVersion(runtimeVersion: string): Promise<Release | null>;
+  listReleaseRecordsForRuntimeVersion(runtimeVersion: string): Promise<Release[]>;
 }
